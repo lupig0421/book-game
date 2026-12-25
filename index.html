@@ -375,7 +375,7 @@
       return pool[Math.floor(Math.random() * pool.length)];
     }
 
-    function spawnBook(forceTarget = false, yOverride = null) {
+   function spawnBook(forceTarget = false, yOverride = null) {
       const cfg = LEVELS[state.levelIdx];
       const code = forceTarget
         ? state.targetCode
@@ -385,8 +385,10 @@
 
       const bookW = 136;
       const bookH = 44;
-      const lanes = 5;
-      const laneW = (canvas.width - 40) / lanes;
+      const margin = 20;
+      const laneCount = 6;
+      const usableW = canvas.width - margin * 2;
+      const laneW = usableW / laneCount;
 
       let y = yOverride;
       if (y === null) {
@@ -397,22 +399,40 @@
         y = Math.min(-55, minTop - 148);
       }
 
-      let bestX = 20 + Math.random() * (canvas.width - bookW - 40);
-      let bestScore = -1;
-      for (let i = 0; i < 18; i++) {
-        const candidateX = 20 + (i % lanes) * laneW + Math.random() * Math.max(0, laneW - bookW);
-        const clampedX = Math.max(16, Math.min(canvas.width - bookW - 16, candidateX));
-        let minGap = 9999;
+      // 建立走道候選並打亂順序，避免固定偏向左側
+      const laneIndices = Array.from({ length: laneCount }, (_, i) => i);
+      for (let i = laneIndices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [laneIndices[i], laneIndices[j]] = [laneIndices[j], laneIndices[i]];
+      }
+
+      let bestX = margin + Math.random() * Math.max(0, usableW - bookW);
+      let bestPenalty = Infinity;
+
+      for (const laneIdx of laneIndices) {
+        const laneCenter = margin + (laneIdx + 0.5) * laneW;
+        const jitter = (Math.random() - 0.5) * Math.max(0, laneW - bookW) * 0.6;
+        const candidateX = Math.max(
+          margin,
+          Math.min(canvas.width - bookW - margin, laneCenter - bookW / 2 + jitter)
+        );
+
+        let penalty = 0;
         for (const b of state.books) {
-          if (Math.abs(b.y - y) < 130) {
-            const gap = Math.abs(b.x - clampedX) - bookW;
-            if (gap < minGap) minGap = gap;
+          const dy = Math.abs(b.y - y);
+          const dx = Math.abs(b.x - candidateX);
+          if (dy < 150 && dx < bookW + 44) {
+            penalty += (150 - dy) + (bookW + 44 - dx) * 2;
           }
         }
-        if (minGap > bestScore) {
-          bestScore = minGap;
-          bestX = clampedX;
+        // 輕微懲罰同側連續生成，讓左右分布更平均
+        penalty += Math.abs(candidateX - (canvas.width - bookW) / 2) * 0.04;
+
+        if (penalty < bestPenalty) {
+          bestPenalty = penalty;
+          bestX = candidateX;
         }
+        if (penalty === 0) break;
       }
 
       state.books.push({
