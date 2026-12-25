@@ -316,10 +316,18 @@
       { level: 3, count: 5, speed: 2.15, time: 50, goal: 5 }
     ];
 
-    // Web Audio API 音效模組（無需外部音檔）
+    // Web Audio API 音效與背景音樂模組（無需外部音檔）
     const SFX = (() => {
       let ctx = null;
       let enabled = true;
+      let bgmTimer = null;
+      let bgmStep = 0;
+
+      // 輕快的木琴風循環旋律（Hz，0 為休止）
+      const BGM_MELODY = [
+        523.25, 0, 659.25, 783.99, 659.25, 0, 587.33, 523.25,
+        440.00, 0, 523.25, 659.25, 587.33, 0, 493.88, 392.00
+      ];
 
       function ensureCtx() {
         if (!enabled) return null;
@@ -332,7 +340,7 @@
 
       function tone(freq, duration, delay = 0, type = "triangle", volume = 0.14) {
         const ac = ensureCtx();
-        if (!ac) return;
+        if (!ac || !freq) return;
         const now = ac.currentTime + delay;
         const osc = ac.createOscillator();
         const gain = ac.createGain();
@@ -347,11 +355,37 @@
         osc.stop(now + duration + 0.02);
       }
 
+      function startBgm() {
+        stopBgm();
+        if (!enabled) return;
+        ensureCtx();
+        bgmTimer = setInterval(() => {
+          if (!enabled || !state.running) return;
+          const freq = BGM_MELODY[bgmStep % BGM_MELODY.length];
+          if (freq) tone(freq, 0.16, 0, "sine", 0.035);
+          bgmStep += 1;
+        }, 260);
+      }
+
+      function stopBgm() {
+        if (bgmTimer) {
+          clearInterval(bgmTimer);
+          bgmTimer = null;
+        }
+      }
+
       return {
         unlock() { ensureCtx(); },
+        startBgm,
+        stopBgm,
         toggle() {
           enabled = !enabled;
-          if (enabled) ensureCtx();
+          if (enabled) {
+            ensureCtx();
+            if (state.running) startBgm();
+          } else {
+            stopBgm();
+          }
           return enabled;
         },
         isEnabled() { return enabled; },
@@ -364,17 +398,24 @@
           tone(233.08, 0.14, 0, "sawtooth", 0.1);
           tone(174.61, 0.22, 0.11, "sawtooth", 0.1);
         },
+        miss() {
+          tone(293.66, 0.12, 0, "triangle", 0.09);
+          tone(220.00, 0.16, 0.08, "triangle", 0.08);
+        },
         levelClear() {
+          stopBgm();
           [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
             tone(f, 0.16, i * 0.09, "triangle", 0.15);
           });
         },
         victory() {
+          stopBgm();
           [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
             tone(f, 0.2, i * 0.1, "sine", 0.16);
           });
         },
         gameOver() {
+          stopBgm();
           [392.0, 349.23, 311.13, 261.63].forEach((f, i) => {
             tone(f, 0.22, i * 0.13, "triangle", 0.13);
           });
@@ -528,6 +569,7 @@
     }
 
     function showOverlay(title, bodyHtml, primaryLabel, onPrimary, showReview = false) {
+      SFX.stopBgm();
       let reviewHtml = "";
       if (showReview && state.mistakes.length > 0) {
         reviewHtml = `<div style="margin-top:12px;"><strong>錯題回顧：</strong><ul class="review-list">` +
@@ -559,6 +601,7 @@
       initLevel(0, false);
       state.running = true;
       state.lastTs = performance.now();
+      SFX.startBgm();
       statusMsg.textContent = "遊戲進行中！接住符合箱子類號的書本";
     }
 
@@ -627,6 +670,7 @@
                     initLevel(nextIdx, true);
                     state.running = true;
                     state.lastTs = performance.now();
+                    SFX.startBgm();
                   }
                 );
               } else {
@@ -663,6 +707,10 @@
 
         if (b.y < canvas.height + 30) {
           remaining.push(b);
+        } else if (b.code === state.targetCode) {
+          SFX.miss();
+          state.flash = { text: "MISS", color: "#d97724", ttl: 0.85 };
+          statusMsg.textContent = `MISS！漏接了目標《${b.title}》（${b.code} ${getCat(b.code).name}）`;
         }
       }
 
@@ -732,7 +780,7 @@
 
       if (state.flash) {
         ctx.fillStyle = state.flash.color;
-        ctx.font = "900 22px 'Noto Sans TC', sans-serif";
+        ctx.font = "900 24px 'Noto Sans TC', sans-serif";
         ctx.fillText(state.flash.text, canvas.width / 2, 42);
       }
     }
