@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中圖法接書小遊戲 CLC Catcher</title>
+  <style>
+    :root {
+      --bg: #f6efe4;
+      --panel: #fffdf9;
+      --wood: #8c5a32;
+      --wood-dark: #5e3a1d;
+      --ink: #2b241d;
+      --accent: #2f6f6d;
+      --accent-2: #d97724;
+      --danger: #c44536;
+      --ok: #2e8b57;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Noto Sans TC", "PingFang TC", system-ui, sans-serif;
+      background: radial-gradient(circle at top, #fbf6ee, var(--bg));
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px;
+      user-select: none;
+    }
+    .app {
+      width: 100%;
+      max-width: 920px;
+      background: var(--panel);
+      border: 3px solid var(--wood);
+      border-radius: 18px;
+      box-shadow: 0 12px 30px rgba(43, 36, 29, 0.14);
+      overflow: hidden;
+    }
+    header {
+      background: linear-gradient(90deg, var(--wood-dark), var(--wood));
+      color: #fff8ee;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: 0.5px;
+    }
+    .hud {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.92rem;
+    }
+    .pill {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      background: #efe3cf;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 540px;
+      touch-action: none;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(38, 28, 19, 0.72);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .overlay.hidden { display: none; }
+    .card {
+      background: var(--panel);
+      border: 3px solid var(--wood);
+      border-radius: 16px;
+      max-width: 660px;
+      width: 100%;
+      padding: 24px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.25);
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      color: var(--wood-dark);
+    }
+    .card p {
+      margin: 0 0 14px;
+      line-height: 1.6;
+    }
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-secondary { background: #e8dcc8; color: var(--wood-dark); border: 1px solid var(--wood); }
+    .btn-warn { background: var(--accent-2); color: #fff; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 30;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--panel);
+      border: 3px solid var(--wood);
+      border-radius: 16px;
+      max-width: 760px;
+      width: 100%;
+      max-height: 85vh;
+      overflow: auto;
+      padding: 20px;
+    }
+    .grid-10 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .cls-item {
+      border: 1.5px solid #d7c3a5;
+      border-radius: 12px;
+      padding: 10px 12px;
+      background: #faf4ea;
+    }
+    .cls-code {
+      font-weight: 800;
+      color: var(--accent);
+      margin-right: 6px;
+    }
+    .cls-meaning {
+      font-size: 0.88rem;
+      color: #4b4036;
+      margin-top: 4px;
+      line-height: 1.45;
+    }
+    .review-list {
+      margin: 10px 0 0;
+      padding-left: 18px;
+      line-height: 1.6;
+      font-size: 0.92rem;
+    }
+    .footer-tip {
+      padding: 10px 18px;
+      background: #f3e8d6;
+      font-size: 0.86rem;
+      color: #5c4a38;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>中圖法接書大挑戰</h1>
+      <div class="hud">
+        <span class="pill" id="hudLevel">關卡：1 / 3</span>
+        <span class="pill" id="hudProgress">已接：0 / 5</span>
+        <span class="pill" id="hudTime">時間：60s</span>
+        <span class="pill" id="hudScore">分數：0</span>
+        <button class="btn-secondary" id="btnCardTop" style="padding: 4px 10px; font-size: 0.85rem;">十大類速查小卡</button>
+      </div>
+    </header>
+
+    <div class="stage-wrap">
+      <canvas id="gameCanvas" width="920" height="540"></canvas>
+
+      <div class="overlay" id="overlay">
+        <div class="card" id="overlayCard">
+          <h2>歡迎來到中圖法接書大挑戰</h2>
+          <p>
+            移動下方的類號箱子，接住符合目標類別且正在掉落的書本！每關接滿 <strong>5 本</strong>即過關：
+          </p>
+          <ul style="margin: 0 0 14px; padding-left: 20px; line-height: 1.7;">
+            <li><strong>第一關</strong>：3 本交錯掉落、速度較慢（60 秒）</li>
+            <li><strong>第二關</strong>：4 本交錯掉落、速度中等（55 秒）</li>
+            <li><strong>第三關</strong>：5 本交錯掉落、速度較快（50 秒）</li>
+          </ul>
+          <p style="font-size: 0.92rem; color: #5c4a38;">
+            操作方式：鍵盤 <strong>← / →</strong> 或 <strong>A / D</strong>，也可直接用<strong>滑鼠／觸控拖曳</strong>箱子。
+          </p>
+          <div class="btn-row">
+            <button class="btn-primary" id="btnStart">開始遊戲</button>
+            <button class="btn-secondary" id="btnCardStart">先看十大類速查小卡</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-tip">
+      <span>已啟用：書本交錯掉落、加寬走道、寬容判定框</span>
+      <span id="statusMsg">準備就緒</span>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="cardModal">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <h3 style="margin:0; color:var(--wood-dark);">《中文圖書分類法》十大類速查小卡（分類意涵）</h3>
+        <button class="btn-secondary" id="btnCloseCard">關閉</button>
+      </div>
+      <div class="grid-10" id="cardGrid"></div>
+    </div>
+  </div>
+
+  <script>
+    const CATEGORIES = [
+      { code: "000", name: "總類", color: "#5b7c99", meaning: "收錄跨學科之綜合性參考工具、百科全書、期刊報紙、圖書資訊學與出版傳播等。" },
+      { code: "100", name: "哲學類", color: "#7a689d", meaning: "探討宇宙、存在、知識論、邏輯、倫理道德、心理學與東西方哲學思想。" },
+      { code: "200", name: "宗教類", color: "#9c6f44", meaning: "涵蓋神學、宗教史、經典教義、禮儀制度與各宗教派別之研究。" },
+      { code: "300", name: "科學類", color: "#2e8b57", meaning: "研究自然界現象與規律，包含數學、物理、化學、天文、地質與生物學。" },
+      { code: "400", name: "應用科學類", color: "#2f6f6d", meaning: "將科學原理轉化為實務技術，如醫學衛生、工程、農業、商管與資訊科技。" },
+      { code: "500", name: "社會科學類", color: "#c97a2b", meaning: "探討人類社會結構與運作，包含社會學、經濟學、政治、法律、教育與統計。" },
+      { code: "600", name: "史地類", color: "#8c5a32", meaning: "記載歷史演變、傳記、考古文物、地理環境、區域誌與遊記等史地範疇。" },
+      { code: "700", name: "世界史地類", color: "#6d594b", meaning: "聚焦跨區域或全球性的歷史脈絡、世界地理探索、文明演進與文化遺產。" },
+      { code: "800", name: "語文類", color: "#b84a5a", meaning: "涵蓋語言學、文字修辭、各國文學理論與詩詞、散文、小說、戲劇等創作。" },
+      { code: "900", name: "藝術類", color: "#4f6d7a", meaning: "包含建築、雕塑、繪畫、書法、攝影、音樂、舞蹈、戲劇與設計美學。" }
+    ];
+
+    const PLAYABLE_CODES = ["000", "100", "200", "300", "400", "500", "600", "700", "800", "900"];
+
+    const BOOK_BANK = [
+      // 000 總類
+      { code: "000", title: "大英百科全書導覽" },
+      { code: "000", title: "圖書館學與資訊素養" },
+      { code: "000", title: "資訊科學概論" },
+      { code: "000", title: "百科全書編纂與應用" },
+      { code: "000", title: "知識管理入門" },
+
+      // 100 哲學類
+      { code: "100", title: "哲學的故事" },
+      { code: "100", title: "形式邏輯入門" },
+      { code: "100", title: "倫理學與當代議題" },
+      { code: "100", title: "西方哲學史" },
+      { code: "100", title: "蘇菲的世界" },
+
+      // 200 宗教類
+      { code: "200", title: "比較宗教學概論" },
+      { code: "200", title: "世界宗教文化" },
+      { code: "200", title: "佛教思想入門" },
+      { code: "200", title: "基督教文化與歷史" },
+      { code: "200", title: "宗教儀式與信仰史" },
+
+      // 300 科學類
+      { code: "300", title: "時間簡史" },
+      { code: "300", title: "物種起源" },
+      { code: "300", title: "量子力學基礎" },
+      { code: "300", title: "演化生物學講義" },
+      { code: "300", title: "天文學入門" },
+
+      // 400 應用科學類
+      { code: "400", title: "資料庫系統設計" },
+      { code: "400", title: "人體生理學概論" },
+      { code: "400", title: "結構工程與材料" },
+      { code: "400", title: "食品科學概論" },
+      { code: "400", title: "環境工程入門" },
+
+      // 500 社會科學類
+      { code: "500", title: "總體經濟學原理" },
+      { code: "500", title: "社會學概論" },
+      { code: "500", title: "憲法與行政法專論" },
+      { code: "500", title: "心理學導論" },
+      { code: "500", title: "政治學概論" },
+
+      // 600 史地類
+      { code: "600", title: "通史與史料導讀" },
+      { code: "600", title: "地方歷史與文化" },
+      { code: "600", title: "近代史料彙編" },
+      { code: "600", title: "歷史地理與疆域變遷" },
+      { code: "600", title: "古代文明考據" },
+
+      // 700 世界史地類
+      { code: "700", title: "世界史概論" },
+      { code: "700", title: "世界地理探索" },
+      { code: "700", title: "人類大歷史" },
+      { code: "700", title: "歐洲文明發展史" },
+      { code: "700", title: "世界文化遺產巡禮" },
+
+      // 800 語文類
+      { code: "800", title: "小王子" },
+      { code: "800", title: "紅樓夢" },
+      { code: "800", title: "現代詩選與賞析" },
+      { code: "800", title: "敘事學與小說結構" },
+      { code: "800", title: "唐詩三百首" },
+
+      // 900 藝術類
+      { code: "900", title: "藝術的故事" },
+      { code: "900", title: "西方繪畫史脈絡" },
+      { code: "900", title: "建築美學與空間" },
+      { code: "900", title: "音樂欣賞入門" },
+      { code: "900", title: "電影藝術與美學" }
+    ];
+
+    const LEVELS = [
+      { level: 1, count: 3, speed: 1.05, time: 60, goal: 5 },
+      { level: 2, count: 4, speed: 1.55, time: 55, goal: 5 },
+      { level: 3, count: 5, speed: 2.15, time: 50, goal: 5 }
+    ];
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const overlay = document.getElementById("overlay");
+    const overlayCard = document.getElementById("overlayCard");
+    const statusMsg = document.getElementById("statusMsg");
+
+    let state = {
+      running: false,
+      levelIdx: 0,
+      caughtInLevel: 0,
+      score: 0,
+      timeLeft: 60,
+      targetCode: "300",
+      books: [],
+      mistakes: [],
+      box: { x: 370, y: 458, w: 180, h: 64, speed: 8.5 },
+      keys: { left: false, right: false },
+      dragging: false,
+      lastTs: 0,
+      timerAcc: 0,
+      flash: null
+    };
+
+    // 填入十大類速查小卡（僅分類意涵，不含具體書名）
+    const cardGrid = document.getElementById("cardGrid");
+    CATEGORIES.forEach(c => {
+      const div = document.createElement("div");
+      div.className = "cls-item";
+      div.innerHTML = `<div><span class="cls-code">${c.code}</span><strong>${c.name}</strong></div><div class="cls-meaning">${c.meaning}</div>`;
+      cardGrid.appendChild(div);
+    });
+
+    function getCat(code) {
+      return CATEGORIES.find(c => c.code === code) || CATEGORIES[0];
+    }
+
+    function pickTargetCode() {
+      const pool = PLAYABLE_CODES.filter(c => c !== state.targetCode);
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function spawnBook(forceTarget = false, yOverride = null) {
+      const cfg = LEVELS[state.levelIdx];
+      const code = forceTarget
+        ? state.targetCode
+        : PLAYABLE_CODES[Math.floor(Math.random() * PLAYABLE_CODES.length)];
+      const candidates = BOOK_BANK.filter(b => b.code === code);
+      const item = candidates[Math.floor(Math.random() * candidates.length)];
+
+      const bookW = 136;
+      const bookH = 44;
+      const lanes = 5;
+      const laneW = (canvas.width - 40) / lanes;
+
+      let y = yOverride;
+      if (y === null) {
+        let minTop = -20;
+        for (const b of state.books) {
+          if (b.y < minTop) minTop = b.y;
+        }
+        y = Math.min(-55, minTop - 148);
+      }
+
+      let bestX = 20 + Math.random() * (canvas.width - bookW - 40);
+      let bestScore = -1;
+      for (let i = 0; i < 18; i++) {
+        const candidateX = 20 + (i % lanes) * laneW + Math.random() * Math.max(0, laneW - bookW);
+        const clampedX = Math.max(16, Math.min(canvas.width - bookW - 16, candidateX));
+        let minGap = 9999;
+        for (const b of state.books) {
+          if (Math.abs(b.y - y) < 130) {
+            const gap = Math.abs(b.x - clampedX) - bookW;
+            if (gap < minGap) minGap = gap;
+          }
+        }
+        if (minGap > bestScore) {
+          bestScore = minGap;
+          bestX = clampedX;
+        }
+      }
+
+      state.books.push({
+        code: item.code,
+        title: item.title,
+        x: bestX,
+        y,
+        w: bookW,
+        h: bookH,
+        speed: cfg.speed * (0.92 + Math.random() * 0.22),
+        color: getCat(item.code).color
+      });
+    }
+
+    function ensureBooksPool() {
+      const cfg = LEVELS[state.levelIdx];
+      while (state.books.length < cfg.count) {
+        const hasTarget = state.books.some(b => b.code === state.targetCode);
+        spawnBook(!hasTarget);
+      }
+    }
+
+    function initLevel(idx, keepScore = false) {
+      const cfg = LEVELS[idx];
+      state.levelIdx = idx;
+      state.caughtInLevel = 0;
+      if (!keepScore) {
+        state.score = 0;
+        state.mistakes = [];
+      }
+      state.timeLeft = cfg.time;
+      state.targetCode = pickTargetCode();
+      state.books = [];
+      state.box.x = (canvas.width - state.box.w) / 2;
+
+      for (let i = 0; i < cfg.count; i++) {
+        spawnBook(i === 0, -60 - i * 155);
+      }
+      updateHud();
+    }
+
+    function updateHud() {
+      const cfg = LEVELS[state.levelIdx];
+      document.getElementById("hudLevel").textContent = `關卡：${cfg.level} / 3`;
+      document.getElementById("hudProgress").textContent = `已接：${state.caughtInLevel} / ${cfg.goal}`;
+      document.getElementById("hudTime").textContent = `時間：${Math.ceil(state.timeLeft)}s`;
+      document.getElementById("hudScore").textContent = `分數：${state.score}`;
+    }
+
+    function showOverlay(title, bodyHtml, primaryLabel, onPrimary, showReview = false) {
+      let reviewHtml = "";
+      if (showReview && state.mistakes.length > 0) {
+        reviewHtml = `<div style="margin-top:12px;"><strong>錯題回顧：</strong><ul class="review-list">` +
+          state.mistakes.map(m => `<li>《${m.title}》屬 <strong>${m.actualCode} ${m.actualName}</strong>（當時目標：${m.targetCode}）</li>`).join("") +
+          `</ul></div>`;
+      }
+      overlayCard.innerHTML = `
+        <h2>${title}</h2>
+        <p>${bodyHtml}</p>
+        ${reviewHtml}
+        <div class="btn-row">
+          <button class="btn-primary" id="btnOverlayAction">${primaryLabel}</button>
+          <button class="btn-secondary" id="btnOverlayCard">十大類速查小卡</button>
+        </div>
+      `;
+      overlay.classList.remove("hidden");
+      document.getElementById("btnOverlayAction").onclick = () => {
+        overlay.classList.add("hidden");
+        onPrimary();
+      };
+      document.getElementById("btnOverlayCard").onclick = () => {
+        document.getElementById("cardModal").classList.add("open");
+      };
+    }
+
+    function startGame() {
+      initLevel(0, false);
+      state.running = true;
+      state.lastTs = performance.now();
+      statusMsg.textContent = "遊戲進行中！接住符合箱子類號的書本";
+    }
+
+    function update(dt) {
+      if (!state.running) return;
+
+      state.timerAcc += dt;
+      if (state.timerAcc >= 0.1) {
+        state.timeLeft = Math.max(0, state.timeLeft - state.timerAcc);
+        state.timerAcc = 0;
+        updateHud();
+        if (state.timeLeft <= 0) {
+          state.running = false;
+          showOverlay(
+            "時間到！挑戰失敗",
+            `你目前累積 <strong>${state.score}</strong> 分，停在第 ${state.levelIdx + 1} 關（${state.caughtInLevel} / 5）。`,
+            "重新挑戰",
+            startGame,
+            true
+          );
+          return;
+        }
+      }
+
+      if (!state.dragging) {
+        if (state.keys.left) state.box.x -= state.box.speed;
+        if (state.keys.right) state.box.x += state.box.speed;
+      }
+      state.box.x = Math.max(12, Math.min(canvas.width - state.box.w - 12, state.box.x));
+
+      const catchLeft = state.box.x + state.box.w * 0.1;
+      const catchRight = state.box.x + state.box.w * 0.9;
+      const catchTop = state.box.y;
+      const catchBottom = state.box.y + 26;
+
+      const remaining = [];
+      for (const b of state.books) {
+        b.y += b.speed;
+
+        const bookLeft = b.x + b.w * 0.12;
+        const bookRight = b.x + b.w * 0.88;
+        const hitX = bookRight > catchLeft && bookLeft < catchRight;
+        const hitY = b.y + b.h > catchTop && b.y < catchBottom;
+
+        if (hitX && hitY) {
+          if (b.code === state.targetCode) {
+            state.caughtInLevel += 1;
+            state.score += 100;
+            state.targetCode = pickTargetCode();
+            state.flash = { text: "+100 正確！", color: "#2e8b57", ttl: 0.7 };
+            statusMsg.textContent = `接對了！新目標：${state.targetCode} ${getCat(state.targetCode).name}`;
+            updateHud();
+
+            const cfg = LEVELS[state.levelIdx];
+            if (state.caughtInLevel >= cfg.goal) {
+              state.running = false;
+              if (state.levelIdx < LEVELS.length - 1) {
+                const nextIdx = state.levelIdx + 1;
+                showOverlay(
+                  `第 ${cfg.level} 關通關！`,
+                  `目前分數：<strong>${state.score}</strong>。準備進入第 ${nextIdx + 1} 關（${LEVELS[nextIdx].count} 本交錯掉落、速度加快）。`,
+                  "進入下一關",
+                  () => {
+                    initLevel(nextIdx, true);
+                    state.running = true;
+                    state.lastTs = performance.now();
+                  }
+                );
+              } else {
+                showOverlay(
+                  "恭喜全破！",
+                  `你完成了全部三關挑戰，最終得分：<strong>${state.score}</strong> 分！`,
+                  "再玩一次",
+                  startGame,
+                  true
+                );
+              }
+              return;
+            }
+          } else {
+            state.score = Math.max(0, state.score - 50);
+            state.timeLeft = Math.max(0, state.timeLeft - 3);
+            const actual = getCat(b.code);
+            state.mistakes.push({
+              title: b.title,
+              actualCode: actual.code,
+              actualName: actual.name,
+              targetCode: state.targetCode
+            });
+            state.flash = { text: `錯了！屬 ${b.code}`, color: "#c44536", ttl: 0.85 };
+            statusMsg.textContent = `《${b.title}》是 ${b.code} ${actual.name}，扣 50 分並扣 3 秒`;
+            updateHud();
+          }
+          continue;
+        }
+
+        if (b.y < canvas.height + 30) {
+          remaining.push(b);
+        }
+      }
+
+      state.books = remaining;
+      ensureBooksPool();
+
+      if (state.flash) {
+        state.flash.ttl -= dt;
+        if (state.flash.ttl <= 0) state.flash = null;
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "#f4ead8";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = "rgba(140, 90, 50, 0.12)";
+      for (let x = 0; x < canvas.width; x += 92) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+
+      for (const b of state.books) {
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.roundRect(b.x, b.y, b.w, b.h, 8);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#3a291a";
+        ctx.stroke();
+
+        ctx.fillStyle = "rgba(255,255,255,0.22)";
+        ctx.fillRect(b.x + 6, b.y + 4, 8, b.h - 8);
+
+        ctx.fillStyle = "#fffdf9";
+        ctx.font = "700 13px 'Noto Sans TC', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(b.title, b.x + b.w / 2 + 4, b.y + b.h / 2);
+      }
+
+      const targetCat = getCat(state.targetCode);
+      const bx = state.box.x;
+      const by = state.box.y;
+      const bw = state.box.w;
+      const bh = state.box.h;
+
+      ctx.fillStyle = "#7b4d28";
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 12);
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "#4b2d15";
+      ctx.stroke();
+
+      ctx.fillStyle = "#3c2614";
+      ctx.fillRect(bx + 12, by + 6, bw - 24, 10);
+
+      ctx.fillStyle = "#fff8ee";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "800 18px 'Noto Sans TC', sans-serif";
+      ctx.fillText(`${targetCat.code} ${targetCat.name}`, bx + bw / 2, by + bh * 0.62);
+
+      if (state.flash) {
+        ctx.fillStyle = state.flash.color;
+        ctx.font = "900 22px 'Noto Sans TC', sans-serif";
+        ctx.fillText(state.flash.text, canvas.width / 2, 42);
+      }
+    }
+
+    function loop(ts) {
+      const dt = Math.min(0.05, (ts - (state.lastTs || ts)) / 1000);
+      state.lastTs = ts;
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("keydown", e => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") state.keys.left = true;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") state.keys.right = true;
+    });
+    window.addEventListener("keyup", e => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") state.keys.left = false;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") state.keys.right = false;
+    });
+
+    function pointerToCanvasX(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      return ((clientX - rect.left) / rect.width) * canvas.width;
+    }
+
+    canvas.addEventListener("pointerdown", e => {
+      state.dragging = true;
+      state.box.x = pointerToCanvasX(e.clientX) - state.box.w / 2;
+    });
+    window.addEventListener("pointermove", e => {
+      if (!state.dragging) return;
+      state.box.x = pointerToCanvasX(e.clientX) - state.box.w / 2;
+    });
+    window.addEventListener("pointerup", () => {
+      state.dragging = false;
+    });
+
+    const cardModal = document.getElementById("cardModal");
+    document.getElementById("btnStart").onclick = () => {
+      overlay.classList.add("hidden");
+      startGame();
+    };
+    document.getElementById("btnCardStart").onclick = () => cardModal.classList.add("open");
+    document.getElementById("btnCardTop").onclick = () => cardModal.classList.add("open");
+    document.getElementById("btnCloseCard").onclick = () => cardModal.classList.remove("open");
+    cardModal.addEventListener("click", e => {
+      if (e.target === cardModal) cardModal.classList.remove("open");
+    });
+
+    initLevel(0, false);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
