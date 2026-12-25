@@ -58,6 +58,7 @@
       flex-wrap: wrap;
       gap: 8px;
       font-size: 0.92rem;
+      align-items: center;
     }
     .pill {
       background: rgba(255, 255, 255, 0.16);
@@ -195,6 +196,7 @@
         <span class="pill" id="hudProgress">已接：0 / 5</span>
         <span class="pill" id="hudTime">時間：60s</span>
         <span class="pill" id="hudScore">分數：0</span>
+        <button class="btn-secondary" id="btnSound" style="padding: 4px 10px; font-size: 0.85rem;">音效：開</button>
         <button class="btn-secondary" id="btnCardTop" style="padding: 4px 10px; font-size: 0.85rem;">十大類速查小卡</button>
       </div>
     </header>
@@ -256,70 +258,51 @@
     const PLAYABLE_CODES = ["000", "100", "200", "300", "400", "500", "600", "700", "800", "900"];
 
     const BOOK_BANK = [
-      // 000 總類
       { code: "000", title: "大英百科全書導覽" },
       { code: "000", title: "圖書館學與資訊素養" },
       { code: "000", title: "資訊科學概論" },
       { code: "000", title: "百科全書編纂與應用" },
       { code: "000", title: "知識管理入門" },
-
-      // 100 哲學類
       { code: "100", title: "哲學的故事" },
       { code: "100", title: "形式邏輯入門" },
       { code: "100", title: "倫理學與當代議題" },
       { code: "100", title: "西方哲學史" },
       { code: "100", title: "蘇菲的世界" },
-
-      // 200 宗教類
       { code: "200", title: "比較宗教學概論" },
       { code: "200", title: "世界宗教文化" },
       { code: "200", title: "佛教思想入門" },
       { code: "200", title: "基督教文化與歷史" },
       { code: "200", title: "宗教儀式與信仰史" },
-
-      // 300 科學類
       { code: "300", title: "時間簡史" },
       { code: "300", title: "物種起源" },
       { code: "300", title: "量子力學基礎" },
       { code: "300", title: "演化生物學講義" },
       { code: "300", title: "天文學入門" },
-
-      // 400 應用科學類
       { code: "400", title: "資料庫系統設計" },
       { code: "400", title: "人體生理學概論" },
       { code: "400", title: "結構工程與材料" },
       { code: "400", title: "食品科學概論" },
       { code: "400", title: "環境工程入門" },
-
-      // 500 社會科學類
       { code: "500", title: "總體經濟學原理" },
       { code: "500", title: "社會學概論" },
       { code: "500", title: "憲法與行政法專論" },
       { code: "500", title: "心理學導論" },
       { code: "500", title: "政治學概論" },
-
-      // 600 史地類
       { code: "600", title: "通史與史料導讀" },
       { code: "600", title: "地方歷史與文化" },
       { code: "600", title: "近代史料彙編" },
       { code: "600", title: "歷史地理與疆域變遷" },
       { code: "600", title: "古代文明考據" },
-
-      // 700 世界史地類
       { code: "700", title: "世界史概論" },
       { code: "700", title: "世界地理探索" },
       { code: "700", title: "人類大歷史" },
       { code: "700", title: "歐洲文明發展史" },
       { code: "700", title: "世界文化遺產巡禮" },
-
-      // 800 語文類
       { code: "800", title: "小王子" },
       { code: "800", title: "紅樓夢" },
       { code: "800", title: "現代詩選與賞析" },
       { code: "800", title: "敘事學與小說結構" },
       { code: "800", title: "唐詩三百首" },
-
-      // 900 藝術類
       { code: "900", title: "藝術的故事" },
       { code: "900", title: "西方繪畫史脈絡" },
       { code: "900", title: "建築美學與空間" },
@@ -332,6 +315,72 @@
       { level: 2, count: 4, speed: 1.55, time: 55, goal: 5 },
       { level: 3, count: 5, speed: 2.15, time: 50, goal: 5 }
     ];
+
+    // Web Audio API 音效模組（無需外部音檔）
+    const SFX = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ensureCtx() {
+        if (!enabled) return null;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!ctx) ctx = new AudioCtx();
+        if (ctx.state === "suspended") ctx.resume().catch(() => {});
+        return ctx;
+      }
+
+      function tone(freq, duration, delay = 0, type = "triangle", volume = 0.14) {
+        const ac = ensureCtx();
+        if (!ac) return;
+        const now = ac.currentTime + delay;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      return {
+        unlock() { ensureCtx(); },
+        toggle() {
+          enabled = !enabled;
+          if (enabled) ensureCtx();
+          return enabled;
+        },
+        isEnabled() { return enabled; },
+        correct() {
+          tone(523.25, 0.11, 0, "triangle", 0.15);
+          tone(659.25, 0.12, 0.07, "triangle", 0.15);
+          tone(783.99, 0.18, 0.14, "sine", 0.16);
+        },
+        wrong() {
+          tone(233.08, 0.14, 0, "sawtooth", 0.1);
+          tone(174.61, 0.22, 0.11, "sawtooth", 0.1);
+        },
+        levelClear() {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            tone(f, 0.16, i * 0.09, "triangle", 0.15);
+          });
+        },
+        victory() {
+          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+            tone(f, 0.2, i * 0.1, "sine", 0.16);
+          });
+        },
+        gameOver() {
+          [392.0, 349.23, 311.13, 261.63].forEach((f, i) => {
+            tone(f, 0.22, i * 0.13, "triangle", 0.13);
+          });
+        }
+      };
+    })();
 
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
@@ -356,7 +405,6 @@
       flash: null
     };
 
-    // 填入十大類速查小卡（僅分類意涵，不含具體書名）
     const cardGrid = document.getElementById("cardGrid");
     CATEGORIES.forEach(c => {
       const div = document.createElement("div");
@@ -374,7 +422,7 @@
       return pool[Math.floor(Math.random() * pool.length)];
     }
 
-   function spawnBook(forceTarget = false, yOverride = null) {
+    function spawnBook(forceTarget = false, yOverride = null) {
       const cfg = LEVELS[state.levelIdx];
       const code = forceTarget
         ? state.targetCode
@@ -398,7 +446,6 @@
         y = Math.min(-55, minTop - 148);
       }
 
-      // 建立走道候選並打亂順序，避免固定偏向左側
       const laneIndices = Array.from({ length: laneCount }, (_, i) => i);
       for (let i = laneIndices.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -424,7 +471,6 @@
             penalty += (150 - dy) + (bookW + 44 - dx) * 2;
           }
         }
-        // 輕微懲罰同側連續生成，讓左右分布更平均
         penalty += Math.abs(candidateX - (canvas.width - bookW) / 2) * 0.04;
 
         if (penalty < bestPenalty) {
@@ -499,6 +545,7 @@
       `;
       overlay.classList.remove("hidden");
       document.getElementById("btnOverlayAction").onclick = () => {
+        SFX.unlock();
         overlay.classList.add("hidden");
         onPrimary();
       };
@@ -508,6 +555,7 @@
     }
 
     function startGame() {
+      SFX.unlock();
       initLevel(0, false);
       state.running = true;
       state.lastTs = performance.now();
@@ -524,6 +572,7 @@
         updateHud();
         if (state.timeLeft <= 0) {
           state.running = false;
+          SFX.gameOver();
           showOverlay(
             "時間到！挑戰失敗",
             `你目前累積 <strong>${state.score}</strong> 分，停在第 ${state.levelIdx + 1} 關（${state.caughtInLevel} / 5）。`,
@@ -568,6 +617,7 @@
             if (state.caughtInLevel >= cfg.goal) {
               state.running = false;
               if (state.levelIdx < LEVELS.length - 1) {
+                SFX.levelClear();
                 const nextIdx = state.levelIdx + 1;
                 showOverlay(
                   `第 ${cfg.level} 關通關！`,
@@ -580,6 +630,7 @@
                   }
                 );
               } else {
+                SFX.victory();
                 showOverlay(
                   "恭喜全破！",
                   `你完成了全部三關挑戰，最終得分：<strong>${state.score}</strong> 分！`,
@@ -589,8 +640,11 @@
                 );
               }
               return;
+            } else {
+              SFX.correct();
             }
           } else {
+            SFX.wrong();
             state.score = Math.max(0, state.score - 50);
             state.timeLeft = Math.max(0, state.timeLeft - 3);
             const actual = getCat(b.code);
@@ -706,6 +760,7 @@
     }
 
     canvas.addEventListener("pointerdown", e => {
+      SFX.unlock();
       state.dragging = true;
       state.box.x = pointerToCanvasX(e.clientX) - state.box.w / 2;
     });
@@ -718,12 +773,24 @@
     });
 
     const cardModal = document.getElementById("cardModal");
+    const btnSound = document.getElementById("btnSound");
+    btnSound.onclick = () => {
+      const on = SFX.toggle();
+      btnSound.textContent = on ? "音效：開" : "音效：關";
+      if (on) SFX.correct();
+    };
     document.getElementById("btnStart").onclick = () => {
       overlay.classList.add("hidden");
       startGame();
     };
-    document.getElementById("btnCardStart").onclick = () => cardModal.classList.add("open");
-    document.getElementById("btnCardTop").onclick = () => cardModal.classList.add("open");
+    document.getElementById("btnCardStart").onclick = () => {
+      SFX.unlock();
+      cardModal.classList.add("open");
+    };
+    document.getElementById("btnCardTop").onclick = () => {
+      SFX.unlock();
+      cardModal.classList.add("open");
+    };
     document.getElementById("btnCloseCard").onclick = () => cardModal.classList.remove("open");
     cardModal.addEventListener("click", e => {
       if (e.target === cardModal) cardModal.classList.remove("open");
